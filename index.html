@@ -52,7 +52,8 @@ body{overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
 .src .nm i{font-style:normal;font-size:10px;font-weight:700;color:var(--g);background:var(--g3);padding:1px 6px;border-radius:6px}
 .src .bar{height:5px;border-radius:3px;background:#eef4f2;margin-top:6px;overflow:hidden}
 .src .bar b{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#12836a,#3bb494)}
-.src .pend{font-size:11px;font-weight:600;color:var(--muted);margin-top:5px;line-height:1.5}
+.src.wrap{flex-wrap:wrap}
+.src .pend{flex:1 0 100%;font-size:11px;font-weight:600;color:var(--muted);margin-top:6px;line-height:1.6;padding-inline-start:51px}
 .src .pend b{font-weight:800;color:#7d6a4f}
 .src .val{font-weight:800;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .src .val small{font-size:10.5px;font-weight:600;color:var(--faint)}
@@ -329,10 +330,10 @@ function renderSrc(d){
         var ci=S.items.filter(function(x){return x.t==="clinic"&&x.m===CUR&&!x.del})[0];
         if(ci&&+ci.pendN>0){var pn=+ci.pendN;var pt=pn===1?'دفعة واحدة':(pn===2?'دفعتين':(pn<=10?pn+' دفعات':pn+' دفعة'));pend='<div class="pend">دفعات معلقة (عيانين محذوفين): <b>'+pt+'</b> — <b>'+fmt(ci.pendA)+'</b> ج.م</div>'}
       }
-      html+='<div class="src" onclick="editFixed(\''+s.k+'\')">'
+      html+='<div class="src'+(pend?' wrap':'')+'" onclick="editFixed(\''+s.k+'\')">'
         +'<div class="ic" style="background:'+s.cl+'18;color:'+s.cl+'">'+s.ic+'</div>'
-        +'<div class="body"><div class="nm">'+s.n+auto+'</div>'+bar+pend+'</div>'
-        +'<div class="val"><span class="num">'+fmt(a)+'</span> <small>ج.م</small></div>'+btn+'</div>';
+        +'<div class="body"><div class="nm">'+s.n+auto+'</div>'+bar+'</div>'
+        +'<div class="val"><span class="num">'+fmt(a)+'</span> <small>ج.م</small></div>'+btn+pend+'</div>';
     }
     if(a>0)cnt++;
   });
