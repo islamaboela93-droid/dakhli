@@ -327,7 +327,7 @@ function renderSrc(d){
       var pend='';
       if(s.k==="clinic"){
         var ci=S.items.filter(function(x){return x.t==="clinic"&&x.m===CUR&&!x.del})[0];
-        if(ci&&+ci.pendN>0)pend='<div class="pend">دفعات معلقة (عيانين محذوفين): <b>'+ci.pendN+' دفعة</b> — <b>'+fmt(ci.pendA)+'</b> ج.م</div>';
+        if(ci&&+ci.pendN>0){var pn=+ci.pendN;var pt=pn===1?'دفعة واحدة':(pn===2?'دفعتين':(pn<=10?pn+' دفعات':pn+' دفعة'));pend='<div class="pend">دفعات معلقة (عيانين محذوفين): <b>'+pt+'</b> — <b>'+fmt(ci.pendA)+'</b> ج.م</div>'}
       }
       html+='<div class="src" onclick="editFixed(\''+s.k+'\')">'
         +'<div class="ic" style="background:'+s.cl+'18;color:'+s.cl+'">'+s.ic+'</div>'
