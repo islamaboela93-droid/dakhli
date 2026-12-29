@@ -52,6 +52,8 @@ body{overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
 .src .nm i{font-style:normal;font-size:10px;font-weight:700;color:var(--g);background:var(--g3);padding:1px 6px;border-radius:6px}
 .src .bar{height:5px;border-radius:3px;background:#eef4f2;margin-top:6px;overflow:hidden}
 .src .bar b{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#12836a,#3bb494)}
+.src .pend{font-size:11px;font-weight:600;color:var(--muted);margin-top:5px;line-height:1.5}
+.src .pend b{font-weight:800;color:#7d6a4f}
 .src .val{font-weight:800;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .src .val small{font-size:10.5px;font-weight:600;color:var(--faint)}
 .src .add{width:32px;height:32px;border-radius:10px;border:1px dashed #cfe0da;background:#fbfdfc;color:var(--g);font-size:16px;font-weight:800;cursor:pointer;flex:none;font-family:inherit}
@@ -322,9 +324,14 @@ function renderSrc(d){
     }else{
       var auto=v.auto?' <i>تلقائي</i>':'';
       var btn=s.k==="clinic"?'<button class="add'+(a?' solid':'')+'" style="width:auto;padding:0 9px;font-size:11px;font-weight:800" onclick="event.stopPropagation();pullClinic()">سحب</button>':'';
+      var pend='';
+      if(s.k==="clinic"){
+        var ci=S.items.filter(function(x){return x.t==="clinic"&&x.m===CUR&&!x.del})[0];
+        if(ci&&+ci.pendN>0)pend='<div class="pend">دفعات معلقة (عيانين محذوفين): <b>'+ci.pendN+' دفعة</b> — <b>'+fmt(ci.pendA)+'</b> ج.م</div>';
+      }
       html+='<div class="src" onclick="editFixed(\''+s.k+'\')">'
         +'<div class="ic" style="background:'+s.cl+'18;color:'+s.cl+'">'+s.ic+'</div>'
-        +'<div class="body"><div class="nm">'+s.n+auto+'</div>'+bar+'</div>'
+        +'<div class="body"><div class="nm">'+s.n+auto+'</div>'+bar+pend+'</div>'
         +'<div class="val"><span class="num">'+fmt(a)+'</span> <small>ج.م</small></div>'+btn+'</div>';
     }
     if(a>0)cnt++;
@@ -641,21 +648,28 @@ async function pullClinic(){
       (j.documents||[]).forEach(function(d){docs.push(d)});
       token=j.nextPageToken;if(!token)break;
     }
-    var m=CUR,pays=0,lab=0,mat=0,oth=0,n=0;
+    var m=CUR,pays=0,lab=0,mat=0,oth=0,n=0,pat={},payRecs=[],pendN=0,pendA=0;
     docs.forEach(function(doc){
       var f=doc.fields||{},kind=f.k&&f.k.stringValue;if(!kind)return;
       if(f.del&&f.del.booleanValue)return;
       var raw=f.d&&f.d.stringValue;if(!raw)return;
       var rec;try{rec=JSON.parse(raw)}catch(e){return}
       var dt=String(rec.date||"").slice(0,7);
-      if(kind==="payments"){if(dt===m)pays+=+rec.amount||0}
+      if(kind==="patients"){if(rec.id)pat[rec.id]=1}
+      else if(kind==="payments"){payRecs.push(rec)}
       else if(kind==="cases"){if(dt===m){lab+=+rec.labFee||0;mat+=+rec.materialsCost||0;n++}}
       else if(kind==="expenses"){if(dt===m){var c=rec.category||"تانية";var am=+rec.amount||0;if(c==="معمل")lab+=am;else if(c==="خامات")mat+=am;else oth+=am}}
     });
+    payRecs.forEach(function(rec){
+      if(String(rec.date||"").slice(0,7)!==m)return;
+      var amt=+rec.amount||0;
+      if(rec.patientId&&!pat[rec.patientId]){pendN++;pendA+=amt;return}
+      pays+=amt;
+    });
     var profit=Math.round(pays-(lab+mat+oth));
     var it=S.items.filter(function(x){return x.t==="clinic"&&x.m===m})[0];
-    if(it){it.a=profit;it.upd=Date.now();it.del=0}
-    else S.items.push({id:uid(),t:"clinic",a:profit,m:m,d:m+"-01",src:"",note:"مسحوب من تطبيق العيادة",upd:Date.now(),del:0});
+    if(it){it.a=profit;it.pendN=pendN;it.pendA=Math.round(pendA);it.upd=Date.now();it.del=0}
+    else S.items.push({id:uid(),t:"clinic",a:profit,pendN:pendN,pendA:Math.round(pendA),m:m,d:m+"-01",src:"",note:"مسحوب من تطبيق العيادة",upd:Date.now(),del:0});
     S.set.clinicLast=new Date().toLocaleDateString("ar-EG");
     save();toast("صافي أرباح "+mName(m)+": "+fmt(profit)+" ج.م");
   }catch(e){
