@@ -116,6 +116,22 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
 .empty{text-align:center;color:var(--faint);font-size:12.5px;padding:18px 0}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:var(--g);background:var(--g3);border-radius:7px;padding:2px 7px}
 .ver{text-align:center;font-size:11px;color:var(--faint);padding:18px 0 6px;font-weight:600}
+.visa-num{font-size:32px;font-weight:800;letter-spacing:-1.2px;line-height:1.15;font-variant-numeric:tabular-nums}
+.visa-line{display:flex;align-items:baseline;gap:6px}
+.visa-cur{font-size:13px;font-weight:700;color:var(--muted)}
+.vdelta{font-size:11px;font-weight:800;padding:4px 9px;border-radius:9px;white-space:nowrap}
+.vdelta.up{background:#e7f7f0;color:#0f7a58}
+.vdelta.down{background:#fdeceb;color:#b3362e}
+.vdelta.zero{background:#f1f4f3;color:var(--muted)}
+.vrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.vrow:last-child{border-bottom:0}
+.vrow .vv{font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;min-width:64px}
+.vrow .vd{flex:1;font-size:11.5px;color:var(--muted);font-weight:600}
+.vbtn{flex:1;border:0;border-radius:14px;padding:13px 10px;font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
+.vbtn.out{background:#fdeceb;color:#b3362e}
+.vbtn.in{background:var(--g3);color:var(--g)}
+.vlink{border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;padding:4px 8px}
+.vdel{border:0;background:#f5f7f6;color:var(--faint);width:26px;height:26px;border-radius:8px;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;flex:none}
 </style>
 </head>
 <body>
@@ -140,6 +156,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
     <div class="card">
       <h3>الدخل بالمصدر <span id="srcCount">—</span></h3>
       <div id="srcList"></div>
+    </div>
+    <div class="card" id="visaCard">
+      <h3>معايا في الفيزا <span>منفصل عن الدخل</span></h3>
+      <div class="visa-line">
+        <div class="visa-num num" id="visaNum">—</div>
+        <div class="visa-cur">ج.م</div>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:600;margin-top:5px" id="visaWhen">لسه متسجلش — اكتب الرصيد اللي معاك</div>
+      <div class="row2" style="margin-top:12px">
+        <button class="vbtn out" onclick="openVisaForm('out')">− خصم</button>
+        <button class="vbtn in" onclick="openVisaForm('in')">+ إضافة</button>
+      </div>
+      <div style="text-align:center;margin-top:8px"><button class="vlink" onclick="openVisa()">السجل والتفاصيل</button></div>
     </div>
     <div class="card">
       <h3>آخر ٦ شهور <span id="chartTot">—</span></h3>
@@ -220,7 +249,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
 /* ===== إعدادات Firebase ===== */
 var CFG={apiKey:"AIzaSyArUgOwlD0Ue0ZRXcHuU2SdrGjZrPxsVFI",dbUrl:"https://dakhli-3f8d0-default-rtdb.firebaseio.com",email:"me@dakhli.app"};
 var CLINIC={apiKey:"AIzaSyAxC2w3Y11daHzfazwcV6GWLxqJV-kK1xI",project:"clinic-b1149"};
-var VER="1";
+var VER="2";
 
 /* ===== الحالة ===== */
 var K="dakhli.v1", KS="dakhli.sync", KC="dakhli.clinic", KD="dakhli.dirty";
@@ -236,6 +265,7 @@ function load(){
   d.v=1; d.upd=d.upd||0; d.items=d.items||[];
   d.set=Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},d.set||{});
   if(!d.set.start)d.set.start=ym(new Date());
+  if(!d.visa||typeof d.visa!=="object")d.visa=null;
   return d;
 }
 function save(){S.upd=Date.now();saveJson(K,S);markDirty();render();}
@@ -287,6 +317,108 @@ function yearData(y){
   return{tot:tot,months:months};
 }
 
+/* ===== رصيد الفيزا (يدوي بالكامل) ===== */
+function fmtDate(d){
+  if(!d)return "—";
+  var p=String(d).split("-");
+  if(p.length!==3)return String(d);
+  return (+p[2])+" "+MN[+p[1]-1]+" "+p[0];
+}
+function visaLed(){var v=S.visa;return v&&v.led instanceof Array?v.led:[]}
+function visaRows(){
+  var bal=0;
+  return visaLed().map(function(x){
+    var a=+x.a||0;
+    if(x.t==="start")bal=a;else if(x.t==="in")bal+=a;else bal-=a;
+    return {x:x,bal:bal};
+  });
+}
+function visaBal(){var r=visaRows();return r.length?r[r.length-1].bal:null}
+function visaAdd(t,a,note){
+  a=Math.abs(+a||0);
+  if(!(a>0)){toast("اكتب مبلغ أكبر من صفر");return false}
+  if(!S.visa||typeof S.visa!=="object")S.visa={upd:0,led:[]};
+  if(!(S.visa.led instanceof Array))S.visa.led=[];
+  S.visa.led.push({id:uid(),ts:Date.now(),d:today(),t:t,a:a,note:String(note||"").slice(0,60)});
+  if(S.visa.led.length>500)S.visa.led=S.visa.led.slice(-500);
+  S.visa.upd=Date.now();
+  return true;
+}
+function visaDel(id){
+  if(!confirm("تمسح الحركة دي من السجل؟"))return;
+  S.visa.led=visaLed().filter(function(x){return x.id!==id});
+  S.visa.upd=Date.now();
+  save();toast("اتمسحت الحركة");
+  openVisa();
+}
+function visaRowHTML(r,withDel){
+  var x=r.x,a=+x.a||0;
+  var lbl=x.t==="out"?"خصم":x.t==="in"?"إضافة":"رصيد ابتدائي";
+  var cls=x.t==="out"?"down":x.t==="in"?"up":"zero";
+  var amt=x.t==="start"?fmt(a):(x.t==="out"?"−":"+")+fmt(a);
+  return '<div class="vrow"><div class="vv">'+amt+'</div>'
+   +'<div class="vd">'+lbl+(x.note?' · '+esc(x.note):'')+'<br>'+fmtDate(x.d)+'</div>'
+   +'<span class="vdelta '+cls+'">'+fmt(r.bal)+'</span>'
+   +(withDel?'<button class="vdel" onclick="event.stopPropagation();visaDel(\''+x.id+'\')">✕</button>':'')
+   +'</div>';
+}
+function renderVisa(){
+  var bal=visaBal(),n=$("visaNum"),w=$("visaWhen");
+  if(!n)return;
+  n.textContent=bal==null?"—":fmt(bal);
+  var rows=visaRows();
+  if(!rows.length){w.textContent="لسه متسجلش — اكتب الرصيد اللي معاك";return}
+  var x=rows[rows.length-1].x,a=+x.a||0;
+  var lbl=x.t==="out"?"خصم "+fmt(a):x.t==="in"?"إضافة "+fmt(a):"رصيد ابتدائي "+fmt(a);
+  w.textContent="آخر حركة: "+lbl+" · "+fmtDate(x.d);
+}
+function openVisa(){
+  var bal=visaBal(),rows=visaRows();
+  var html='<h2>رصيد الفيزا</h2>'
+   +'<p class="hint">الرصيد بيتحرك بس لما تدوس خصم أو إضافة. مفيش أي ربط تلقائي بالدخل أو المصاريف أو العيادة.</p>'
+   +'<div style="display:flex;align-items:center;justify-content:space-between;background:#f4faf8;border:1.5px solid var(--line);border-radius:16px;padding:13px 15px">'
+   +'<span style="font-size:12px;font-weight:700;color:var(--muted)">الرصيد الحالي</span>'
+   +'<span style="font-size:23px;font-weight:800;font-variant-numeric:tabular-nums">'+(bal==null?"—":fmt(bal)+" ج.م")+'</span></div>'
+   +'<div class="row2" style="margin-top:12px">'
+   +'<button class="vbtn out" onclick="openVisaForm(\'out\')">− خصم</button>'
+   +'<button class="vbtn in" onclick="openVisaForm(\'in\')">+ إضافة</button></div>';
+  if(rows.length){
+    html+='<h3 style="margin:20px 0 2px;font-size:13.5px;font-weight:800;display:flex;justify-content:space-between">الحركات <span style="font-size:11px;font-weight:600;color:var(--muted)">'+rows.length+' حركة</span></h3><div>';
+    rows.slice().reverse().forEach(function(r){html+=visaRowHTML(r,true)});
+    html+='</div>';
+  }else{
+    html+='<div class="empty">لسه مفيش حركة</div>'
+     +'<button class="btn pri" onclick="openVisaForm(\'start\')">اكتب الرصيد الابتدائي</button>';
+  }
+  html+='<div style="margin-top:10px"><button class="btn ghost" onclick="openVisaForm(\'start\')">تصحيح الرصيد (اكتب الرقم الحقيقي)</button></div>';
+  openSheet(html);
+}
+function openVisaForm(kind){
+  var title=kind==="out"?"خصم من الفيزا":kind==="in"?"إضافة للفيزا":"الرصيد اللي معاك";
+  var cur=visaBal();
+  var html='<h2>'+title+'</h2>'
+   +'<p class="hint">'+(kind==="start"?'اكتب الرقم الحقيقي اللي معاك دلوقتي — هيتحفظ كرصيد ابتدائي في السجل.':'الحركة بتتسجل في السجل بالتاريخ والرصيد اللي بعدها.')+'</p>'
+   +'<label>المبلغ</label><div class="amt-in"><input id="visaAmt" type="text" inputmode="decimal" placeholder="0" oninput="visaNumIn(this)"><span>ج.م</span></div>'
+   +'<label>ملاحظة (اختياري)</label><input id="visaNote" type="text" placeholder="'+(kind==="out"?"مثال: سحب كاش":kind==="in"?"مثال: تحويل من حساب تاني":"مثال: تصحيح")+'">'
+   +'<div style="margin-top:16px"><button class="btn pri" onclick="saveVisaMove(\''+kind+'\')">حفظ</button></div>'
+   +(cur!=null&&kind!=="start"?'<div style="margin-top:10px;text-align:center;font-size:11.5px;font-weight:600;color:var(--muted)">الرصيد الحالي '+fmt(cur)+' ج.م</div>':'');
+  openSheet(html);
+  setTimeout(function(){var i=$("visaAmt");if(i)i.focus()},120);
+}
+function visaNumIn(el){
+  var v=el.value.replace(/[^\d.]/g,"").replace(/(\..*)\./g,"$1").slice(0,10);
+  if(v!==el.value)el.value=v;
+}
+function saveVisaMove(kind){
+  var el=$("visaAmt"),raw=String(el&&el.value||"").trim();
+  if(raw===""){toast("اكتب المبلغ الأول");return}
+  var a=num(raw);
+  var note=($("visaNote")&&$("visaNote").value||"").trim();
+  if(!visaAdd(kind,a,note))return;
+  closeSheet();save();
+  toast(kind==="out"?"اتخصم "+fmt(a)+" ج.م":kind==="in"?"اتزود "+fmt(a)+" ج.م":"اتحفظ الرصيد");
+}
+
 /* ===== رسم الرئيسية ===== */
 function render(){
   $("mLabel").innerHTML=mName(CUR)+"<span>"+deltaLabel()+"</span>";
@@ -302,7 +434,7 @@ function render(){
     ch.textContent=(diff>=0?"▲ +":"▼ ")+fmt(diff)+" ج.م ("+(pct>0?"+":"")+pct+"%) عن "+mName(shiftYm(CUR,-1));
   }
   $("nextM").disabled=CUR>=ym(new Date());
-  renderSrc(d); renderChart(); renderMonths(); renderSet(); syncBadge();
+  renderSrc(d); renderVisa(); renderChart(); renderMonths(); renderSet(); syncBadge();
 }
 function deltaLabel(){
   var now=ym(new Date());
@@ -534,7 +666,7 @@ async function signIn(pass){
   saveJson(KS,AUTH);return true;
 }
 function stateOut(){
-  return {v:1,upd:S.upd,set:{uniOn:S.set.uniOn?1:0,uniAmt:+S.set.uniAmt||0,healthOn:S.set.healthOn?1:0,healthAmt:+S.set.healthAmt||0,upd:S.set.upd||0},items:S.items};
+  return {v:1,upd:S.upd,set:{uniOn:S.set.uniOn?1:0,uniAmt:+S.set.uniAmt||0,healthOn:S.set.healthOn?1:0,healthAmt:+S.set.healthAmt||0,upd:S.set.upd||0},items:S.items,visa:S.visa||null};
 }
 async function syncUp(){
   if(!CFG.apiKey||!AUTH.refresh||syncing)return;
@@ -574,8 +706,10 @@ function mergeState(local,srv){
   Object.keys(byId).forEach(function(k){out.push(byId[k])});
   var setL=local.set||{},setS=srv.set||{};
   var set=(+setS.upd||0)>(+setL.upd||0)?setS:setL;
+  var visL=local.visa||null,visS=srv.visa||null;
+  var visa=(visS&&(!visL||(+visS.upd||0)>(+visL.upd||0)))?visS:visL;
   var maxUpd=Math.max(+local.upd||0,+srv.upd||0);
-  return {v:1,upd:maxUpd,items:out,set:Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},set)};
+  return {v:1,upd:maxUpd,items:out,set:Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},set),visa:visa};
 }
 
 /* ===== شيت المزامنة ===== */
