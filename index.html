@@ -131,6 +131,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
 .vbtn.out{background:#fdeceb;color:#b3362e}
 .vbtn.in{background:var(--g3);color:var(--g)}
 .vlink{border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;padding:4px 8px}
+.vdel.arm{background:#fdeceb;color:#b3362e;width:auto;padding:0 8px}
 .vdel{border:0;background:#f5f7f6;color:var(--faint);width:26px;height:26px;border-radius:8px;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;flex:none}
 </style>
 </head>
@@ -344,12 +345,14 @@ function visaAdd(t,a,note){
   S.visa.upd=Date.now();
   return true;
 }
+var visaDelId=null;
 function visaDel(id){
-  if(!confirm("تمسح الحركة دي من السجل؟"))return;
+  if(visaDelId!==id){visaDelId=id;openVisa(1);toast("دوس ✕ تاني عشان تأكد المسح");return}
+  visaDelId=null;
   S.visa.led=visaLed().filter(function(x){return x.id!==id});
   S.visa.upd=Date.now();
   save();toast("اتمسحت الحركة");
-  openVisa();
+  openVisa(1);
 }
 function visaRowHTML(r,withDel){
   var x=r.x,a=+x.a||0;
@@ -359,7 +362,7 @@ function visaRowHTML(r,withDel){
   return '<div class="vrow"><div class="vv">'+amt+'</div>'
    +'<div class="vd">'+lbl+(x.note?' · '+esc(x.note):'')+'<br>'+fmtDate(x.d)+'</div>'
    +'<span class="vdelta '+cls+'">'+fmt(r.bal)+'</span>'
-   +(withDel?'<button class="vdel" onclick="event.stopPropagation();visaDel(\''+x.id+'\')">✕</button>':'')
+   +(withDel?'<button class="vdel'+(visaDelId===x.id?' arm':'')+'" onclick="event.stopPropagation();visaDel(\''+x.id+'\')">'+(visaDelId===x.id?'تأكيد':'✕')+'</button>':'')
    +'</div>';
 }
 function renderVisa(){
@@ -372,7 +375,8 @@ function renderVisa(){
   var lbl=x.t==="out"?"خصم "+fmt(a):x.t==="in"?"إضافة "+fmt(a):"رصيد ابتدائي "+fmt(a);
   w.textContent="آخر حركة: "+lbl+" · "+fmtDate(x.d);
 }
-function openVisa(){
+function openVisa(keep){
+  if(!keep)visaDelId=null;
   var bal=visaBal(),rows=visaRows();
   var html='<h2>رصيد الفيزا</h2>'
    +'<p class="hint">الرصيد بيتحرك بس لما تدوس خصم أو إضافة. مفيش أي ربط تلقائي بالدخل أو المصاريف أو العيادة.</p>'
