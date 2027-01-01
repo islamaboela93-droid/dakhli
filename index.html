@@ -171,6 +171,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
       </div>
       <div style="text-align:center;margin-top:8px"><button class="vlink" onclick="openVisa()">السجل والتفاصيل</button></div>
     </div>
+    <div class="card" id="bagCard">
+      <h3>اللي باقي في الشنطة <span>كاش · منفصل عن الدخل</span></h3>
+      <div class="visa-line">
+        <div class="visa-num num" id="bagNum">—</div>
+        <div class="visa-cur">ج.م</div>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:600;margin-top:5px" id="bagWhen">لسه متسجلش — اكتب اللي معاك في الشنطة</div>
+      <div class="row2" style="margin-top:12px">
+        <button class="vbtn out" onclick="openBagForm('out')">− خصم</button>
+        <button class="vbtn in" onclick="openBagForm('in')">+ إضافة</button>
+      </div>
+      <div style="text-align:center;margin-top:8px"><button class="vlink" onclick="openBag()">السجل والتفاصيل</button></div>
+    </div>
     <div class="card">
       <h3>آخر ٦ شهور <span id="chartTot">—</span></h3>
       <div class="chart" id="chart"></div>
@@ -250,7 +263,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2);background:#fff}
 /* ===== إعدادات Firebase ===== */
 var CFG={apiKey:"AIzaSyArUgOwlD0Ue0ZRXcHuU2SdrGjZrPxsVFI",dbUrl:"https://dakhli-3f8d0-default-rtdb.firebaseio.com",email:"me@dakhli.app"};
 var CLINIC={apiKey:"AIzaSyAxC2w3Y11daHzfazwcV6GWLxqJV-kK1xI",project:"clinic-b1149"};
-var VER="2";
+var VER="3";
 
 /* ===== الحالة ===== */
 var K="dakhli.v1", KS="dakhli.sync", KC="dakhli.clinic", KD="dakhli.dirty";
@@ -267,6 +280,7 @@ function load(){
   d.set=Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},d.set||{});
   if(!d.set.start)d.set.start=ym(new Date());
   if(!d.visa||typeof d.visa!=="object")d.visa=null;
+  if(!d.bag||typeof d.bag!=="object")d.bag=null;
   return d;
 }
 function save(){S.upd=Date.now();saveJson(K,S);markDirty();render();}
@@ -423,6 +437,105 @@ function saveVisaMove(kind){
   toast(kind==="out"?"اتخصم "+fmt(a)+" ج.م":kind==="in"?"اتزود "+fmt(a)+" ج.م":"اتحفظ الرصيد");
 }
 
+/* ===== اللي باقي في الشنطة (يدوي بالكامل) ===== */
+function bagLed(){var b=S.bag;return b&&b.led instanceof Array?b.led:[]}
+function bagRows(){
+  var bal=0;
+  return bagLed().map(function(x){
+    var a=+x.a||0;
+    if(x.t==="start")bal=a;else if(x.t==="in")bal+=a;else bal-=a;
+    return {x:x,bal:bal};
+  });
+}
+function bagBal(){var r=bagRows();return r.length?r[r.length-1].bal:null}
+function bagAdd(t,a,note){
+  a=Math.abs(+a||0);
+  if(!(a>0)){toast("اكتب مبلغ أكبر من صفر");return false}
+  if(!S.bag||typeof S.bag!=="object")S.bag={upd:0,led:[]};
+  if(!(S.bag.led instanceof Array))S.bag.led=[];
+  S.bag.led.push({id:uid(),ts:Date.now(),d:today(),t:t,a:a,note:String(note||"").slice(0,60)});
+  if(S.bag.led.length>500)S.bag.led=S.bag.led.slice(-500);
+  S.bag.upd=Date.now();
+  return true;
+}
+var bagDelId=null;
+function bagDel(id){
+  if(bagDelId!==id){bagDelId=id;openBag(1);toast("دوس ✕ تاني عشان تأكد المسح");return}
+  bagDelId=null;
+  S.bag.led=bagLed().filter(function(x){return x.id!==id});
+  S.bag.upd=Date.now();
+  save();toast("اتمسحت الحركة");
+  openBag(1);
+}
+function bagRowHTML(r,withDel){
+  var x=r.x,a=+x.a||0;
+  var lbl=x.t==="out"?"خصم":x.t==="in"?"إضافة":"رصيد ابتدائي";
+  var cls=x.t==="out"?"down":x.t==="in"?"up":"zero";
+  var amt=x.t==="start"?fmt(a):(x.t==="out"?"−":"+")+fmt(a);
+  return '<div class="vrow"><div class="vv">'+amt+'</div>'
+   +'<div class="vd">'+lbl+(x.note?' · '+esc(x.note):'')+'<br>'+fmtDate(x.d)+'</div>'
+   +'<span class="vdelta '+cls+'">'+fmt(r.bal)+'</span>'
+   +(withDel?'<button class="vdel'+(bagDelId===x.id?' arm':'')+'" onclick="event.stopPropagation();bagDel(\''+x.id+'\')">'+(bagDelId===x.id?'تأكيد':'✕')+'</button>':'')
+   +'</div>';
+}
+function renderBag(){
+  var bal=bagBal(),n=$("bagNum"),w=$("bagWhen");
+  if(!n)return;
+  n.textContent=bal==null?"—":fmt(bal);
+  var rows=bagRows();
+  if(!rows.length){w.textContent="لسه متسجلش — اكتب اللي معاك في الشنطة";return}
+  var x=rows[rows.length-1].x,a=+x.a||0;
+  var lbl=x.t==="out"?"خصم "+fmt(a):x.t==="in"?"إضافة "+fmt(a):"رصيد ابتدائي "+fmt(a);
+  w.textContent="آخر حركة: "+lbl+" · "+fmtDate(x.d);
+}
+function openBag(keep){
+  if(!keep)bagDelId=null;
+  var bal=bagBal(),rows=bagRows();
+  var html='<h2>اللي باقي في الشنطة</h2>'
+   +'<p class="hint">كاش في شنطتك. الرقم ده انت اللي بتكتبه، ومش داخل في حساب الدخل ولا صافي الربح ولا ليه علاقة بالعيادة أو الفيزا.</p>'
+   +'<div style="display:flex;align-items:center;justify-content:space-between;background:#f4faf8;border:1.5px solid var(--line);border-radius:16px;padding:13px 15px">'
+   +'<span style="font-size:12px;font-weight:700;color:var(--muted)">اللي معاك دلوقتي</span>'
+   +'<span style="font-size:23px;font-weight:800;font-variant-numeric:tabular-nums">'+(bal==null?"—":fmt(bal)+" ج.م")+'</span></div>'
+   +'<div class="row2" style="margin-top:12px">'
+   +'<button class="vbtn out" onclick="openBagForm(\'out\')">− خصم</button>'
+   +'<button class="vbtn in" onclick="openBagForm(\'in\')">+ إضافة</button></div>';
+  if(rows.length){
+    html+='<h3 style="margin:20px 0 2px;font-size:13.5px;font-weight:800;display:flex;justify-content:space-between">الحركات <span style="font-size:11px;font-weight:600;color:var(--muted)">'+rows.length+' حركة</span></h3><div>';
+    rows.slice().reverse().forEach(function(r){html+=bagRowHTML(r,true)});
+    html+='</div>';
+  }else{
+    html+='<div class="empty">لسه مفيش حركة</div>'
+     +'<button class="btn pri" onclick="openBagForm(\'start\')">اكتب اللي معاك في الشنطة</button>';
+  }
+  html+='<div style="margin-top:10px"><button class="btn ghost" onclick="openBagForm(\'start\')">تصحيح الرقم (اكتب اللي معاك فعلاً)</button></div>';
+  openSheet(html);
+}
+function openBagForm(kind){
+  var title=kind==="out"?"طلع من الشنطة":kind==="in"?"زاد في الشنطة":"اللي معاك في الشنطة";
+  var cur=bagBal();
+  var html='<h2>'+title+'</h2>'
+   +'<p class="hint">'+(kind==="start"?'اكتب الرقم الحقيقي اللي معاك في الشنطة دلوقتي — هيتحفظ في السجل بالتاريخ.':'الحركة بتتسجل في السجل بالتاريخ والرقم اللي بعدها.')+'</p>'
+   +'<label>المبلغ</label><div class="amt-in"><input id="bagAmt" type="text" inputmode="decimal" placeholder="0" oninput="bagNumIn(this)"><span>ج.م</span></div>'
+   +'<label>ملاحظة (اختياري)</label><input id="bagNote" type="text" placeholder="'+(kind==="out"?"مثال: دفعت كاش":kind==="in"?"مثال: سحبت كاش من الفيزا":"مثال: تصحيح")+'">'
+   +'<div style="margin-top:16px"><button class="btn pri" onclick="saveBagMove(\''+kind+'\')">حفظ</button></div>'
+   +(cur!=null&&kind!=="start"?'<div style="margin-top:10px;text-align:center;font-size:11.5px;font-weight:600;color:var(--muted)">اللي معاك دلوقتي '+fmt(cur)+' ج.م</div>':'');
+  openSheet(html);
+  setTimeout(function(){var i=$("bagAmt");if(i)i.focus()},120);
+}
+function bagNumIn(el){
+  var v=el.value.replace(/[^\d.]/g,"").replace(/(\..*)\./g,"$1").slice(0,10);
+  if(v!==el.value)el.value=v;
+}
+function saveBagMove(kind){
+  var el=$("bagAmt"),raw=String(el&&el.value||"").trim();
+  if(raw===""){toast("اكتب المبلغ الأول");return}
+  var a=num(raw);
+  var note=($("bagNote")&&$("bagNote").value||"").trim();
+  if(!bagAdd(kind,a,note))return;
+  closeSheet();save();
+  toast(kind==="out"?"اتخصم "+fmt(a)+" ج.م":kind==="in"?"اتزود "+fmt(a)+" ج.م":"اتحفظ الرقم");
+}
+
 /* ===== رسم الرئيسية ===== */
 function render(){
   $("mLabel").innerHTML=mName(CUR)+"<span>"+deltaLabel()+"</span>";
@@ -438,7 +551,7 @@ function render(){
     ch.textContent=(diff>=0?"▲ +":"▼ ")+fmt(diff)+" ج.م ("+(pct>0?"+":"")+pct+"%) عن "+mName(shiftYm(CUR,-1));
   }
   $("nextM").disabled=CUR>=ym(new Date());
-  renderSrc(d); renderVisa(); renderChart(); renderMonths(); renderSet(); syncBadge();
+  renderSrc(d); renderVisa(); renderBag(); renderChart(); renderMonths(); renderSet(); syncBadge();
 }
 function deltaLabel(){
   var now=ym(new Date());
@@ -670,7 +783,7 @@ async function signIn(pass){
   saveJson(KS,AUTH);return true;
 }
 function stateOut(){
-  return {v:1,upd:S.upd,set:{uniOn:S.set.uniOn?1:0,uniAmt:+S.set.uniAmt||0,healthOn:S.set.healthOn?1:0,healthAmt:+S.set.healthAmt||0,upd:S.set.upd||0},items:S.items,visa:S.visa||null};
+  return {v:1,upd:S.upd,set:{uniOn:S.set.uniOn?1:0,uniAmt:+S.set.uniAmt||0,healthOn:S.set.healthOn?1:0,healthAmt:+S.set.healthAmt||0,upd:S.set.upd||0},items:S.items,visa:S.visa||null,bag:S.bag||null};
 }
 async function syncUp(){
   if(!CFG.apiKey||!AUTH.refresh||syncing)return;
@@ -712,8 +825,10 @@ function mergeState(local,srv){
   var set=(+setS.upd||0)>(+setL.upd||0)?setS:setL;
   var visL=local.visa||null,visS=srv.visa||null;
   var visa=(visS&&(!visL||(+visS.upd||0)>(+visL.upd||0)))?visS:visL;
+  var bagL=local.bag||null,bagS=srv.bag||null;
+  var bag=(bagS&&(!bagL||(+bagS.upd||0)>(+bagL.upd||0)))?bagS:bagL;
   var maxUpd=Math.max(+local.upd||0,+srv.upd||0);
-  return {v:1,upd:maxUpd,items:out,set:Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},set),visa:visa};
+  return {v:1,upd:maxUpd,items:out,set:Object.assign({uniOn:1,uniAmt:0,healthOn:1,healthAmt:0,upd:0},set),visa:visa,bag:bag};
 }
 
 /* ===== شيت المزامنة ===== */
@@ -819,7 +934,7 @@ async function pullClinic(){
 
 /* ===== نسخة احتياطية ===== */
 function exportJson(){
-  var blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),items:S.items,set:S.set},null,1)],{type:"application/json"});
+  var blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),items:S.items,set:S.set,visa:S.visa||null,bag:S.bag||null},null,1)],{type:"application/json"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="dakhli-backup-"+today()+".json";
   document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000);
   toast("اتنزلت النسخة");
@@ -833,7 +948,7 @@ function onFilePick(inp){
       var j=JSON.parse(fr.result);
       if(!j.items||!j.items.length)throw new Error("الملف مش فيه بيانات");
       if(!confirm("هيتم استبدال البيانات الحالية بـ"+j.items.length+" بند. تكمل؟"))return;
-      S.items=j.items;S.set=Object.assign(S.set,j.set||{});S.upd=Date.now();
+      S.items=j.items;S.set=Object.assign(S.set,j.set||{});if(j.visa)S.visa=j.visa;if(j.bag)S.bag=j.bag;S.upd=Date.now();
       save();toast("اترجعت البيانات");
     }catch(e){toast("الملف مش صالح")}
     inp.value="";
